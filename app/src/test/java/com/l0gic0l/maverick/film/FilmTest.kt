@@ -1,0 +1,216 @@
+package com.l0gic0l.maverick.film
+
+import com.l0gic0l.maverick.gimbal.GimbalState
+import com.l0gic0l.maverick.gimbal.Head
+import com.l0gic0l.maverick.gimbal.Link
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class MotionTest {
+    private val every = PRESETS.flatMap { p -> p.shots.indices.map { Triple(p, it, p.motion(it)) } }
+
+    @Test fun aGlideCoversItsDegreesBetweenTheCuts() {
+        val m = Motion(4f, Way(20f, -8f), null, null, Frame.START)
+        val way = m.place(4f) - m.place(0f)
+        assertEquals(20f, way.yaw, 0.1f)
+        assertEquals(-8f, way.pitch, 0.1f)
+        assertEquals(0f, m.place(0f).yaw, 0.1f)
+    }
+
+    @Test fun whatIsFramedIsWhereTheShotRests() {
+        assertEquals(0f, Motion(3f, Way(30f, 0f), null, null, Frame.END).run { place(3f).yaw }, 0.1f)
+        // After the whip has died out, not at the cut.
+        val m = Motion(3f, Way.NONE, Whip.RIGHT, null, Frame.START)
+        assertEquals(0f, m.place(m.whip).yaw, 0.1f)
+        assertTrue(m.place(m.from).yaw < -40)
+    }
+
+    /** This is what makes the transitions seamless. */
+    @Test fun aShotComesInAsFastAsTheOneBeforeWentOut() {
+        for (p in PRESETS) for (i in 1..p.shots.lastIndex) {
+            val whip = p.shots[i - 1].exit ?: continue
+            val out = p.motion(i - 1).let { it.rate(it.clip) }
+            val into = p.motion(i).rate(0f)
+            for (r in listOf(out, into)) assertTrue("${p.id} $i", r.yaw * whip.x + r.pitch * whip.y > 75)
+            assertTrue("${p.id} $i: $out, then $into", abs(out.yaw - into.yaw) < 25 && abs(out.pitch - into.pitch) < 25)
+        }
+    }
+
+    @Test fun nothingAsksTheGimbalForMoreThanItCanDo() {
+        for ((p, i, m) in every) {
+            var t = m.from
+            while (t < m.to) { val r = m.rate(t); assertTrue("${p.id} $i at $t: $r", abs(r.yaw) <= 120 && abs(r.pitch) <= 120); t += 0.02f }
+            assertEquals(Way.NONE, m.rate(m.from))
+            assertEquals(Way.NONE, m.rate(m.to))
+            // Room on both sides, so that the handle does not have to point exactly at the subject.
+            assertTrue("${p.id} $i", m.right < 125 && m.left > -125)
+            assertTrue("${p.id} $i: ${m.low} to ${m.high}", m.high < 90 && m.low > -90)
+        }
+    }
+
+    @Test fun presetsAreWhole() {
+        assertEquals(PRESETS.size, PRESETS.map { it.id }.toSet().size)
+        for (p in PRESETS) {
+            assertNull("${p.id} leaves into nothing", p.shots.last().exit)
+            assertTrue(p.id, p.seconds in 10f..30f)
+            // Bars of four beats, so that the music comes to its end.
+            assertEquals(p.id, 0, p.shots.sumOf { it.beats } % 2)
+        }
+    }
+}
+
+class TuneTest {
+    @Test fun everyMoodIsHeardAndDoesNotClip() {
+        for (p in PRESETS) {
+            val s = Tune.make(p.mood, p.bpm, p.shots.sumOf { it.beats })
+            assertEquals(p.seconds, s.size / 2f / Tune.RATE, 0.01f)
+            assertTrue("${p.id} ${Tune.peak(s)}", Tune.peak(s) in 0.25f..0.95f)
+            assertTrue("ends in silence", Tune.peak(s.copyOfRange(s.size - 400, s.size)) < 0.02f)
+        }
+    }
+
+    @get:Rule val folder = TemporaryFolder()
+    @Test fun theFileIsAWav() {
+        val f = File(folder.root, "a.wav")
+        Tune.write(floatArrayOf(0f, 1f, -1f, 0.5f), f)
+        assertEquals(44 + 8, f.length().toInt())
+        assertEquals("RIFF", String(f.readBytes(), 0, 4))
+    }
+}
+
+class FilmsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun filmsComeBackAndLoseWhatIsGone() {
+        val films = Films(folder.root)
+        films.add(Film("a", "reveal", "Hello", Format.TALL, made = 3))
+        films.file(films.find("a")!!, "one.mp4").writeText("x")
+        films.file(films.find("a")!!, "two.mp4").writeText("x")
+        films.change("a") { copy(takes = mapOf(0 to Take("one.mp4", 10, 20), 1 to Take("two.mp4", 10, 20))) }
+        assertEquals(2, films.find("a")!!.next)
+        File(films.folder("a"), "one.mp4").delete()
+        val again = Films(folder.root).find("a")!!
+        assertEquals(setOf(1), again.takes.keys)
+        assertEquals(Format.TALL, again.format)
+        assertEquals(0, again.next)
+    }
+
+    @Test fun aNewTakeReplacesTheOldFileAndTheFinishedFilm() {
+        val films = Films(folder.root)
+        films.add(Film("a", "reveal", ""))
+        fun put(name: String) = File(films.folder("a"), name).also { it.writeText("x") }
+        val old = put("one.mp4"); val done = put("done.mp4"); val new = put("new.mp4")
+        films.change("a") { copy(takes = mapOf(0 to Take("one.mp4", 0, 1))) }
+        films.change("a", keeps = true) { copy(done = "done.mp4") }
+        assertTrue(done.exists())
+        films.change("a") { copy(takes = takes + (0 to Take("new.mp4", 0, 1))) }
+        assertNull(films.find("a")!!.done)
+        assertFalse(old.exists() || done.exists())
+        assertTrue(new.exists())
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DirectorTest {
+    /** A gimbal that does what it is told, on the clock of the test. */
+    private class Fake(val scope: TestScope, override var now: GimbalState = GimbalState(Link.READY, pan = 0f)) : Head {
+        var at = Way.NONE
+        var speed = Way.NONE
+        private var each: (() -> Unit)? = null
+        val seen = ArrayList<Pair<Long, Way>>()
+        override fun move(speed: Way) { this.speed = speed }
+        override fun turn(by: Way, seconds: Float) { at += by }
+        override fun pace(each: (() -> Unit)?) { this.each = each }
+        suspend fun run() { while (true) { each?.invoke(); delay(5); at += speed * 0.005f; seen += scope.currentTime to at } }
+    }
+    private class FakeReel(val scope: TestScope, val warm: Long = 300) : Reel {
+        var first = 0L; var dropped = false; var stopped = false
+        override suspend fun start() { delay(warm); first = scope.currentTime - 40 }
+        override suspend fun stop(): Long { stopped = true; return first }
+        override fun drop() { dropped = true }
+    }
+
+    @Test fun theGimbalIsWhereTheShotNeedsItAtEveryCut() = runTest {
+        for (p in PRESETS) for (i in p.shots.indices) {
+            val m = p.motion(i)
+            val head = Fake(this); val reel = FakeReel(this)
+            val runs = launch { head.run() }
+            val cut = Director(head) { currentTime }.shoot(m, reel, 3, 0) {}
+            assertEquals((m.clip * 1000).toLong().toFloat(), (cut.to - cut.from).toFloat(), 1f)
+            assertTrue(cut.from > 500)
+            for ((ms, t) in listOf(cut.from to 0f, cut.to to m.clip)) {
+                val real = head.seen.first { it.first >= reel.first + ms }.second
+                assertEquals("${p.id} $i", m.place(t).yaw, real.yaw, 2f)
+                assertEquals("${p.id} $i", m.place(t).pitch, real.pitch, 2f)
+            }
+            delay(50)
+            // Back at what was framed.
+            assertEquals("${p.id} $i", 0f, head.at.yaw, 2f)
+            assertEquals("${p.id} $i", 0f, head.at.pitch, 2f)
+            assertEquals(Way.NONE, head.speed)
+            runs.cancel()
+        }
+    }
+
+    @Test fun commandsLeaveEarlierForAGimbalThatIsLate() = runTest {
+        val m = preset("out-there")!!.motion(0)
+        val head = Fake(this); val reel = FakeReel(this)
+        val runs = launch { head.run() }
+        val cut = Director(head) { currentTime }.shoot(m, reel, 0, 200) {}
+        val real = head.seen.first { it.first >= reel.first + cut.to - 200 }.second
+        assertEquals(m.place(m.clip).yaw, real.yaw, 2f)
+        runs.cancel()
+    }
+
+    @Test fun withoutAGimbalItOnlyRecords() = runTest {
+        val head = Fake(this, GimbalState())
+        val cut = Director(head) { currentTime }.shoot(preset("reveal")!!.motion(0), FakeReel(this), 0, 0) {}
+        assertFalse(cut.moved)
+        assertEquals(Way.NONE, head.at)
+    }
+
+    @Test fun aStopEndsEverything() = runTest {
+        val head = Fake(this); val reel = FakeReel(this)
+        val runs = launch { head.run() }
+        val stages = ArrayList<Stage>()
+        val job = launch { Director(head) { currentTime }.shoot(preset("out-there")!!.motion(1), reel, 0, 0) { stages += it } }
+        while (stages.none { it is Stage.Rolling && it.at > 1f }) delay(20)
+        job.cancelAndJoin()
+        assertTrue(reel.dropped && !reel.stopped)
+        assertEquals(Way.NONE, head.speed)
+        assertEquals(Stage.Ready, stages.last())
+        delay(50)
+        assertEquals(0f, head.at.yaw, 3f)
+        runs.cancel()
+    }
+
+    @Test fun aGimbalThatDropsOutSpoilsTheShot() = runTest {
+        val head = Fake(this); val reel = FakeReel(this)
+        launch { delay(2_500); head.now = GimbalState(Link.CONNECTING) }
+        try { Director(head) { currentTime }.shoot(preset("out-there")!!.motion(1), reel, 0, 0) {}; fail() } catch (e: Trouble) { assertTrue("connection" in e.message!!) }
+        assertTrue(reel.dropped)
+    }
+
+    @Test fun itDoesNotRunIntoTheEndStop() = runTest {
+        val m = preset("out-there")!!.motion(1)
+        val d = Director(Fake(this, GimbalState(Link.READY, pan = 120f))) { currentTime }
+        assertNotNull(d.blocked(m))
+        assertNull(Director(Fake(this)) { currentTime }.blocked(m))
+    }
+}
