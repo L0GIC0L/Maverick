@@ -92,7 +92,8 @@ class Studio(private val context: Context) {
         to.parentFile?.mkdirs()
         val draft = File(to.parentFile, "${to.name}.draft")
         coroutineScope {
-            val transformer = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC).build()
+            // Media3 gives up after a few seconds without a new picture, which a slow or busy phone can need.
+            val transformer = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC).setMaxDelayBetweenMuxerSamplesMs(120_000).build()
             val watch = launch { val p = ProgressHolder(); while (true) { if (transformer.getProgress(p) == Transformer.PROGRESS_STATE_AVAILABLE) onPart(p.progress / 100f); delay(200) } }
             try {
                 suspendCancellableCoroutine { c ->
