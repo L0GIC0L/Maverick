@@ -31,6 +31,16 @@ object Tune {
     private val MAJOR = intArrayOf(0, 2, 4, 5, 7, 9, 11)
     private val MINOR = intArrayOf(0, 2, 3, 5, 7, 8, 10)
 
+    // Inline, as each of the million samples of a film would otherwise be an object of its own.
+    private inline fun FloatArray.add(from: Double, seconds: Double, side: Double, sound: (Double) -> Double) {
+        val a = from.toInt()
+        for (i in 0 until minOf((seconds * RATE).toInt(), size / 2 - a)) {
+            val v = sound(i / RATE.toDouble())
+            this[2 * (a + i)] += (v * (1 - side)).toFloat()
+            this[2 * (a + i) + 1] += (v * (1 + side)).toFloat()
+        }
+    }
+
     /** [beats] beats at [bpm], left and right in turn, between -1 and 1. */
     fun make(mood: Mood, bpm: Int, beats: Int, seed: Int = 7): FloatArray {
         val s = style(mood)
@@ -40,16 +50,6 @@ object Tune {
         val out = FloatArray(n * 2)
         val luck = Random(seed)
         fun hz(step: Int, octave: Int = 0) = 440 * 2.0.pow((s.root + scale[Math.floorMod(step, 7)] + 12 * (Math.floorDiv(step, 7) + octave) - 69) / 12.0)
-        fun add(from: Double, seconds: Double, side: Double, sound: (Double) -> Double) {
-            val a = from.toInt()
-            for (i in 0 until (seconds * RATE).toInt()) {
-                val at = a + i
-                if (at >= n) return
-                val v = sound(i / RATE.toDouble())
-                out[2 * at] += (v * (1 - side)).toFloat()
-                out[2 * at + 1] += (v * (1 + side)).toFloat()
-            }
-        }
         val span = beat / RATE
         for (bar in 0..(beats - 1) / 4) {
             val chord = s.chords[bar % 4]
@@ -58,10 +58,10 @@ object Tune {
             for ((k, tone) in intArrayOf(0, 2, 4).withIndex()) for (off in doubleArrayOf(0.997, 1.003)) {
                 val f = hz(chord + tone, 1) * off
                 val long = span * 4.6
-                add(start, long, (off - 1) * 130 * (if (k == 1) -1 else 1)) { t -> 0.035 * s.pad * minOf(1.0, t / 0.5, (long - t) / 0.8) * (sin(TAU * f * t) + 0.35 * sin(TAU * 2 * f * t) + 0.12 * sin(TAU * 3 * f * t)) }
+                out.add(start, long, (off - 1) * 130 * (if (k == 1) -1 else 1)) { t -> 0.035 * s.pad * minOf(1.0, t / 0.5, (long - t) / 0.8) * (sin(TAU * f * t) + 0.35 * sin(TAU * 2 * f * t) + 0.12 * sin(TAU * 3 * f * t)) }
             }
             val low = hz(chord, -1).let { if (it < 50) it * 2 else it }
-            for (q in if (s.everyBeat) doubleArrayOf(0.5, 1.5, 2.5, 3.5) else doubleArrayOf(0.0, 2.5)) add(start + q * beat, span * 1.2, 0.0) { t -> 0.17 * minOf(1.0, t / 0.008) * exp(-t * 3.2) * (sin(TAU * low * t) + 0.4 * sin(TAU * 2 * low * t)) }
+            for (q in if (s.everyBeat) doubleArrayOf(0.5, 1.5, 2.5, 3.5) else doubleArrayOf(0.0, 2.5)) out.add(start + q * beat, span * 1.2, 0.0) { t -> 0.17 * minOf(1.0, t / 0.008) * exp(-t * 3.2) * (sin(TAU * low * t) + 0.4 * sin(TAU * 2 * low * t)) }
             // The tune: notes of the chord mostly, never the same one twice in a row.
             var last = -1
             for (i in 0 until 4 * s.plucks) {
@@ -71,13 +71,13 @@ object Tune {
                 last = tone
                 val f = hz(chord + tone, 2)
                 val side = (luck.nextDouble() - 0.5) * 0.7
-                for (echo in 0..2) add(start + i * beat / s.plucks + echo * beat * 0.75, 1.1, if (echo % 2 == 0) side else -side) { t -> 0.075 * 0.4.pow(echo) * minOf(1.0, t / 0.004) * exp(-t * 5.5) * (sin(TAU * f * t) + 0.5 * exp(-t * 9) * sin(TAU * 2 * f * t) + 0.25 * exp(-t * 14) * sin(TAU * 4 * f * t)) }
+                for (echo in 0..2) out.add(start + i * beat / s.plucks + echo * beat * 0.75, 1.1, if (echo % 2 == 0) side else -side) { t -> 0.075 * 0.4.pow(echo) * minOf(1.0, t / 0.004) * exp(-t * 5.5) * (sin(TAU * f * t) + 0.5 * exp(-t * 9) * sin(TAU * 2 * f * t) + 0.25 * exp(-t * 14) * sin(TAU * 4 * f * t)) }
             }
             if (s.drums > 0) for (q in 0 until 4) {
                 val at = start + q * beat
-                if (s.everyBeat || q % 2 == 0) add(at, 0.35, 0.0) { t -> 0.42 * s.drums * exp(-t * 11) * sin(TAU * (46 * t + 4.2 * (1 - exp(-t * 28)))) }
-                if (q % 2 == 1 && s.drums > 0.5f) { val hiss = Random(bar * 4 + q); add(at, 0.2, 0.0) { t -> s.drums * exp(-t * 24) * (0.13 * (hiss.nextDouble() * 2 - 1) + 0.09 * sin(TAU * 185 * t)) } }
-                for (h in 0..1) { val hiss = Random(bar * 8 + q * 2 + h); var before = 0.0; add(at + h * beat / 2, 0.06, 0.25) { t -> val w = hiss.nextDouble() * 2 - 1; val v = w - before; before = w; 0.035 * s.drums * (if (h == 1) 1.0 else 0.6) * exp(-t * 60) * v } }
+                if (s.everyBeat || q % 2 == 0) out.add(at, 0.35, 0.0) { t -> 0.42 * s.drums * exp(-t * 11) * sin(TAU * (46 * t + 4.2 * (1 - exp(-t * 28)))) }
+                if (q % 2 == 1 && s.drums > 0.5f) { val hiss = Random(bar * 4 + q); out.add(at, 0.2, 0.0) { t -> s.drums * exp(-t * 24) * (0.13 * (hiss.nextDouble() * 2 - 1) + 0.09 * sin(TAU * 185 * t)) } }
+                for (h in 0..1) { val hiss = Random(bar * 8 + q * 2 + h); var before = 0.0; out.add(at + h * beat / 2, 0.06, 0.25) { t -> val w = hiss.nextDouble() * 2 - 1; val v = w - before; before = w; 0.035 * s.drums * (if (h == 1) 1.0 else 0.6) * exp(-t * 60) * v } }
             }
         }
         // Rounds off peaks, then dies away with the last beat and a half.
