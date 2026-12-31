@@ -11,7 +11,7 @@ Compose and Material 3 Expressive. No DJI app, account, ads or tracking.
 </p>
 <p align="center"><img src="docs/shoot.jpg" width="72%" alt="The camera, with what to film next"></p>
 
-Android 8.0 or later.
+Android 8.0 or later. Get the APK from the [releases](https://github.com/L0GIC0L/Maverick/releases).
 
 > **Not yet tried on a gimbal by this project.** See [what is known and what is not](#what-is-known-and-what-is-not).
 
@@ -57,6 +57,11 @@ JDK 21 and the Android SDK.
 ./gradlew testDebugUnitTest
 ./gradlew assembleRelease -PdebugSigned
 ```
+
+## Releasing
+
+Raise `versionName` and `versionCode` in `app/build.gradle.kts`, say what is new in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`,
+and merge to main. GitHub Actions then tests, builds, signs and publishes the version. It needs the signing key as the secret `RELEASE_KEY`.
 
 ## License
 

@@ -1,0 +1,4 @@
+- 8 presets that turn 4 to 8 shots into a film of 15 to 25 seconds
+- The gimbal does the camera moves, and cuts fall into the blur of the turn
+- Music made on the phone, wide or tall, with a title if you like
+- Works without a gimbal too: arrows show which way to turn
