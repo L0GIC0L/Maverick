@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A phone held by the arm of a gimbal, with the way it turns. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:pathData="M35,35 h38 a5,5 0 0 1 5,5 v17 a5,5 0 0 1 -5,5 h-38 a5,5 0 0 1 -5,-5 v-17 a5,5 0 0 1 5,-5 z M50,42.2 v12.6 a1.6,1.6 0 0 0 2.4,1.4 l10.4,-6.3 a1.6,1.6 0 0 0 0,-2.8 l-10.4,-6.3 a1.6,1.6 0 0 0 -2.4,1.4 z" android:fillType="evenOdd" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M54,62 v9 M54,71 v11" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="3.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M36,70 q5,5.5 12,6 M60,76 q7,-0.5 12,-6 M66.5,69 l5.8,0.6 l-0.4,5.8" />
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What can be handed to other apps: films and the log, each put here only when it is shared. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>
