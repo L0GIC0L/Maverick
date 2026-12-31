@@ -44,10 +44,12 @@ class RenderTest {
             val sides = listOf(m.number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), m.number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
             val turned = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION).let { it == "90" || it == "270" }
             assertEquals(listOf(format.width.toLong(), format.height.toLong()), if (turned) sides.reversed() else sides)
-            fun at(ms: Long) = light(m.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST)!!)
-            assertTrue("dark in the middle", at(length / 2) > 50)
-            assertTrue("starts in the dark", at(0) < 25)
-            assertTrue("ends in the dark", at(length - 60) < 40)
+            fun at(ms: Long) = m.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST)?.let(::light)
+            assertTrue("dark in the middle", at(length / 2)!! > 50)
+            assertTrue("starts in the dark", at(0)!! < 25)
+            // The sound can be a little longer than the picture, and Android 8 has no frame to show after the last one.
+            val last = (60L..180L step 30).firstNotNullOfOrNull { at(length - it) }
+            assertTrue("ends in the dark: $last", last != null && last < 40)
         }
     }
 

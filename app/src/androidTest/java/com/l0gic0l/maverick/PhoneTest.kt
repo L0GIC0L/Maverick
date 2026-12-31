@@ -2,6 +2,7 @@ package com.l0gic0l.maverick
 
 import android.Manifest
 import android.media.MediaMetadataRetriever
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -23,7 +24,8 @@ class PhoneTest {
     private val tools = InstrumentationRegistry.getInstrumentation()
     private val app = MaverickApp.of(tools.targetContext)
 
-    init { tools.uiAutomation.grantRuntimePermission(tools.targetContext.packageName, Manifest.permission.CAMERA) }
+    // UiAutomation only grants by itself from Android 9 on. The answer is read to its end, as the command is done then.
+    init { ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand("pm grant ${tools.targetContext.packageName} ${Manifest.permission.CAMERA}")).use { it.readBytes() } }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun theCameraShootsAShot() {
