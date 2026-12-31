@@ -26,11 +26,14 @@ the log in Settings can be shared. What comes out of that goes before everything
 
 - [x] Presets for a party, a concert, sport and pets
 
+## 0.4: presets of one's own
+
+- [x] Change a copy of any preset, or put one together: its shots, moves, cuts, tempo, music and colors
+
 ## Next
 
 - [ ] **The buttons on the handle** start and stop a shot.
 - [ ] **Keep it in the middle.** The gimbal follows a face or a thing that was touched, for "Around them" and for shots held still.
-- [ ] **Own presets.** Change the shots of a preset, or put one together from moves.
 
 ## Later
 

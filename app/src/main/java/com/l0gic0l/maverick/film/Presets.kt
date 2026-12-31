@@ -1,5 +1,8 @@
 package com.l0gic0l.maverick.film
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+
 /** How the pictures are colored. */
 enum class Look(val label: String) { NATURAL("Natural"), WARM("Warm"), COOL("Cool"), VIVID("Vivid"), FADED("Faded"), MONO("Black and white") }
 
@@ -10,11 +13,13 @@ enum class Mood(val label: String) { BRIGHT("Bright"), DRIVING("Driving"), CALM(
  * One shot of a preset: [hint] tells what to film, and it stays on the screen for [beats] of the music.
  * With a [pace] above 1 it is filmed for longer and runs faster.
  */
+@Serializable
 data class Shot(val title: String, val hint: String, val beats: Int, val yaw: Float = 0f, val pitch: Float = 0f, val exit: Whip? = null, val frame: Frame = Frame.START, val pace: Float = 1f)
 
 /** A short film that only lacks its pictures. [turn] is how far round the color wheel its colors are from the theme's own. */
-class Preset(val id: String, val title: String, val about: String, val bpm: Int, val mood: Mood, val look: Look, val turn: Float, val shots: List<Shot>) {
-    val seconds: Float = shots.sumOf { it.beats } * 60f / bpm
+@Serializable
+data class Preset(val id: String, val title: String, val about: String, val bpm: Int, val mood: Mood, val look: Look, val turn: Float, val shots: List<Shot>) {
+    @Transient val seconds: Float = shots.sumOf { it.beats } * 60f / bpm
 
     /** Seconds that shot [i] is on the screen. */
     fun shown(i: Int): Float = shots[i].beats * 60f / bpm
@@ -22,6 +27,7 @@ class Preset(val id: String, val title: String, val about: String, val bpm: Int,
     fun motion(i: Int): Motion = shots[i].let { Motion(shown(i) * it.pace, Way(it.yaw, it.pitch), shots.getOrNull(i - 1)?.exit, it.exit, it.frame) }
 }
 
+/** One of the presets that come with the app. */
 fun preset(id: String): Preset? = PRESETS.firstOrNull { it.id == id }
 
 /** All presets. Every cut falls on a beat, and shots that whip into each other glide the same way. */

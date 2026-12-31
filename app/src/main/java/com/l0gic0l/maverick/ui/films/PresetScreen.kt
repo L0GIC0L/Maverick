@@ -40,19 +40,27 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 
 /** A preset up close: how it moves, what it asks for, and the button that starts a film. */
 @Composable
-fun PresetScreen(model: AppModel, id: String, onBack: () -> Unit, onFilm: (Film) -> Unit) {
-    val p = preset(id) ?: return
+fun PresetScreen(model: AppModel, id: String, onBack: () -> Unit, onEdit: (Preset) -> Unit, onFilm: (Film) -> Unit) {
+    val own by model.own.collectAsStateWithLifecycle()
+    val found = preset(id) ?: own.firstOrNull { it.id == id }
+    LaunchedEffect(found == null) { if (found == null) onBack() }
+    val p = found ?: return
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) AlertDialog({ deleting = false }, { TextButton({ deleting = false; model.app.presets.delete(id) }) { Text("Delete") } }, dismissButton = { TextButton({ deleting = false }) { Text("Keep") } }, title = { Text("Delete this preset?") }, text = { Text("Films that were made from it stay.") })
     val prefs by model.prefs.collectAsStateWithLifecycle()
     var title by rememberSaveable { mutableStateOf("") }
     var format by rememberSaveable { mutableStateOf(prefs.format) }
-    PageScaffold(p.title, onBack, subtitle = "${p.shots.size} shots, ${clock(p.seconds)}", bottomBar = {
+    PageScaffold(p.title, onBack, subtitle = "${p.shots.size} shots, ${clock(p.seconds)}", actions = {
+        if (p.own) { IconButton({ onEdit(p) }) { Icon(Icons.Rounded.Edit, "Change this preset") }; IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Delete this preset") } }
+        else IconButton({ onEdit(model.app.presets.copyOf(p)) }) { Icon(Icons.Rounded.Tune, "Make your own from this") }
+    }, bottomBar = {
         Box(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets).padding(16.dp), contentAlignment = Alignment.Center) {
             Button({ onFilm(model.begin(p, title, format)) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 60.dp), shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.Videocam, null); Spacer(Modifier.width(10.dp)); Text("Start this film", style = MaterialTheme.typography.titleMedium) }
         }
     }) { m ->
         PageColumns(m, {
             MotionView(p, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(corner(28.dp)))
-            Text(p.about, style = MaterialTheme.typography.titleMedium)
+            if (p.about.isNotBlank()) Text(p.about, style = MaterialTheme.typography.titleMedium)
             Panel {
                 Text("Shape", style = MaterialTheme.typography.titleMedium)
                 ConnectedChoice(Format.entries.map { it.label }, format.ordinal, icons = listOf(Icons.Rounded.CropLandscape, Icons.Rounded.CropPortrait)) { format = Format.entries[it] }
@@ -74,7 +82,7 @@ fun ShotLine(p: Preset, i: Int, shot: Shot, trailing: @Composable () -> Unit = {
     Box(Modifier.size(42.dp).background(c.container, rememberMorphingShape(MaterialShapes.Cookie9Sided)), contentAlignment = Alignment.Center) { Text("${i + 1}", color = c.onContainer, fontWeight = FontWeight.Bold) }
     Column(Modifier.weight(1f)) {
         Text(shot.title, style = MaterialTheme.typography.titleMedium)
-        Text(shot.hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (shot.hint.isNotBlank()) Text(shot.hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     shot.exit?.let { Icon(it.icon, "Whips ${it.label} into the next shot", tint = MaterialTheme.colorScheme.primary) }
     trailing()

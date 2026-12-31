@@ -29,6 +29,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val app = application as MaverickApp
     val prefs: StateFlow<UiPrefs> = app.prefs.state
     val films: StateFlow<List<Film>> = app.films.state
+    val own: StateFlow<List<Preset>> = app.presets.state
     val gimbal: StateFlow<GimbalState> = app.gimbal.state
 
     private val telling = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -42,7 +43,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun begin(preset: Preset, title: String, format: Format): Film {
         change { copy(format = format) }
-        return Film(UUID.randomUUID().toString().take(8), preset.id, title.trim(), format, prefs.value.sound, made = System.currentTimeMillis()).also(app.films::add)
+        return Film(UUID.randomUUID().toString().take(8), preset.id, title.trim(), format, prefs.value.sound, made = System.currentTimeMillis(), own = preset.takeIf { it.own }).also(app.films::add)
     }
 
     // Shooting

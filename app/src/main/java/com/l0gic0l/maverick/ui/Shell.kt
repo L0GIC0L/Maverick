@@ -117,6 +117,8 @@ private fun Frame(model: AppModel, prefs: UiPrefs) {
     val wide = room == Room.RAIL || room == Room.PAIR || room == Room.BOOK
     val pair = room == Room.PAIR || room == Room.BOOK
     fun go(t: Tab) { if (t == Tab.SETTINGS && t == tab) setting = null; nav.toTab(t.route, t == tab) }
+    // Behind the page that changes a preset is always the preset itself.
+    fun edit(p: Preset) { nav.navigate("preset/${p.id}") { popUpTo("films") }; nav.navigate("edit/${p.id}") { launchSingleTop = true } }
     val drift by animateFloatAsState(if ((route ?: "films") == "films") 1f else 0f, tween(220), label = "backdrop")
     Box(Modifier.fillMaxSize()) {
         if (drift > 0) PageBackdrop(prefs.backdrop, Modifier.fillMaxSize().graphicsLayer { alpha = drift })
@@ -130,7 +132,7 @@ private fun Frame(model: AppModel, prefs: UiPrefs) {
                 Box(Modifier.weight(1f).notesTouch(motion).then(if (wide || filming) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
                     CompositionLocalProvider(LocalReachesBottom provides (wide || filming)) {
                         Pages(nav, "films", motion, { 1 - drift }) { gesture ->
-                            screen("films", gesture, motion) { FilmsScreen(model, { go(Tab.GIMBAL) }, { nav.navigate("preset/${it.id}") { launchSingleTop = true } }) { nav.navigate("film/${it.id}") { launchSingleTop = true } } }
+                            screen("films", gesture, motion) { FilmsScreen(model, { go(Tab.GIMBAL) }, { nav.navigate("preset/${it.id}") { launchSingleTop = true } }, ::edit) { nav.navigate("film/${it.id}") { launchSingleTop = true } } }
                             screen("gimbal", gesture, motion) { GimbalScreen(model) }
                             screen("settings", gesture, motion) {
                                 // Beside the list there is always a page.
@@ -138,7 +140,8 @@ private fun Frame(model: AppModel, prefs: UiPrefs) {
                                 BackHandler(setting != null) { setting = null }
                                 ListAndPage(page, pair, { SettingsScreen(model, page.takeIf { pair }, setting == null || pair) { setting = it } }) { id -> SettingsPageScreen(model, id, if (pair) null else ({ setting = null })) }
                             }
-                            screen("preset/{id}", gesture, motion) { e -> PresetScreen(model, e.arguments?.getString("id").orEmpty(), { if (e.resumed) nav.popBackStack() }) { film -> nav.navigate("film/${film.id}") { popUpTo("films") } } }
+                            screen("preset/{id}", gesture, motion) { e -> PresetScreen(model, e.arguments?.getString("id").orEmpty(), { if (e.resumed) nav.popBackStack() }, ::edit) { film -> nav.navigate("film/${film.id}") { popUpTo("films") } } }
+                            screen("edit/{id}", gesture, motion) { e -> EditScreen(model, e.arguments?.getString("id").orEmpty()) { if (e.resumed) nav.popBackStack() } }
                             screen("film/{id}", gesture, motion) { e -> FilmScreen(model, e.arguments?.getString("id").orEmpty(), { if (e.resumed) nav.popBackStack() }) { film, i -> nav.navigate("shoot/${film.id}/$i") { launchSingleTop = true } } }
                             screen("shoot/{id}/{shot}", gesture, motion) { e -> ShootScreen(model, e.arguments?.getString("id").orEmpty(), e.arguments?.getString("shot")?.toIntOrNull() ?: 0) { if (e.resumed) nav.popBackStack() } }
                         }

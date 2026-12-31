@@ -35,11 +35,12 @@ data class Take(val file: String, val from: Long, val to: Long, val moved: Boole
 
 /**
  * A film that somebody makes from a preset. [takes] has the shots so far by their number, and [done] the finished file.
- * [look] and [mood] are only there where somebody wants others than the preset has.
+ * [look] and [mood] are only there where somebody wants others than the preset has. A film from a preset of somebody's own keeps
+ * that preset as it was in [own], so that changing or deleting it later does no harm to the shots.
  */
 @Serializable
-data class Film(val id: String, val preset: String, val title: String, val format: Format = Format.WIDE, val sound: Sound = Sound.MUSIC, val takes: Map<Int, Take> = emptyMap(), val made: Long = 0, val done: String? = null, val look: Look? = null, val mood: Mood? = null) {
-    val plan: Preset get() = preset(preset) ?: PRESETS[0]
+data class Film(val id: String, val preset: String, val title: String, val format: Format = Format.WIDE, val sound: Sound = Sound.MUSIC, val takes: Map<Int, Take> = emptyMap(), val made: Long = 0, val done: String? = null, val look: Look? = null, val mood: Mood? = null, val own: Preset? = null) {
+    val plan: Preset get() = own ?: preset(preset) ?: PRESETS[0]
     val colors: Look get() = look ?: plan.look
     val music: Mood get() = mood ?: plan.mood
     /** Milliseconds that shot [i] takes up in its recording. */
@@ -55,7 +56,7 @@ class Films(private val root: File) {
     val state: StateFlow<List<Film>> = all.asStateFlow()
 
     private fun read(): List<Film> = root.listFiles().orEmpty()
-        .mapNotNull { f -> runCatching { AppJson.decodeFromString(Film.serializer(), File(f, NAME).readText()) }.getOrNull()?.takeIf { it.id == f.name && preset(it.preset) != null } }
+        .mapNotNull { f -> runCatching { AppJson.decodeFromString(Film.serializer(), File(f, NAME).readText()) }.getOrNull()?.takeIf { it.id == f.name && (it.own != null || preset(it.preset) != null) } }
         // A take whose file is gone has to be shot again.
         .map { film -> film.copy(takes = film.takes.filterValues { File(folder(film.id), it.file).exists() }, done = film.done?.takeIf { File(folder(film.id), it).exists() }) }
         .sortedByDescending { it.made }

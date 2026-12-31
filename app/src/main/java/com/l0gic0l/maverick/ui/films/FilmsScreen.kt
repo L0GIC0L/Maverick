@@ -37,10 +37,11 @@ import com.l0gic0l.maverick.ui.theme.*
 
 /** The presets, and the films made from them. */
 @Composable
-fun FilmsScreen(model: AppModel, onGimbal: () -> Unit, onPreset: (Preset) -> Unit, onFilm: (Film) -> Unit) {
+fun FilmsScreen(model: AppModel, onGimbal: () -> Unit, onPreset: (Preset) -> Unit, onEdit: (Preset) -> Unit, onFilm: (Film) -> Unit) {
     val gimbal by model.gimbal.collectAsStateWithLifecycle()
     val films by model.films.collectAsStateWithLifecycle()
     val making by model.making.collectAsStateWithLifecycle()
+    val own by model.own.collectAsStateWithLifecycle()
     PageScaffold("Maverick", null, subtitle = "Short films that move", clear = true, actions = { GimbalChip(gimbal, onGimbal) }) { m ->
         PageColumns(m, {
             val open = films.firstOrNull { it.done == null && it.id !in making }
@@ -50,7 +51,9 @@ fun FilmsScreen(model: AppModel, onGimbal: () -> Unit, onPreset: (Preset) -> Uni
                 SectionTitle("Your films")
                 Stack(others) { f, shape -> FilmRow(model, f, shape, making[f.id]) { onFilm(f) } }
             }
+            if (own.isNotEmpty()) { SectionTitle("Your presets"); own.forEachIndexed { i, p -> PresetCard(p, Modifier.arriving(i)) { onPreset(p) } } }
             SectionTitle("New film")
+            FilledTonalButton({ onEdit(model.app.presets.blank()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shapes = ButtonDefaults.shapes()) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("Put a preset together") }
             PRESETS.filterIndexed { i, _ -> i % 2 == 0 }.forEachIndexed { i, p -> PresetCard(p, Modifier.arriving(i)) { onPreset(p) } }
         }, {
             PRESETS.filterIndexed { i, _ -> i % 2 == 1 }.forEachIndexed { i, p -> PresetCard(p, Modifier.arriving(i)) { onPreset(p) } }
@@ -106,7 +109,7 @@ private fun PresetCard(p: Preset, modifier: Modifier, onClick: () -> Unit) {
             MotionView(p, Modifier.fillMaxWidth().aspectRatio(2.3f).clip(corner(28.dp)))
             Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(2.dp)) {
                 Text(p.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(p.about, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (p.about.isNotBlank()) Text(p.about, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${p.shots.size} shots, ${clock(p.seconds)}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }

@@ -230,3 +230,43 @@ class DirectorTest {
         assertNull(Director(Fake(this)) { currentTime }.blocked(m))
     }
 }
+
+class OwnPresetsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    /** Whatever is chosen in the app, the gimbal must be able to do. */
+    @Test fun everyChoiceIsSafeForTheGimbal() {
+        val exits = listOf(null) + Whip.entries
+        for (bpm in listOf(72, 128)) for (beats in listOf(4, 8)) for (h in Heading.entries) for (far in listOf(false, true)) for (into in exits) for (out in exits) for (frame in Frame.entries) for (pace in listOf(1f, 4f)) {
+            val p = Preset("own-x", "", "", bpm, Mood.CALM, Look.WARM, 0f, listOf(Shot("", "", 4, exit = into), Shot("", "", beats, exit = out, frame = frame, pace = pace).heading(h, far), Shot("", "", 4))).tidy()
+            assertTrue("$bpm $beats $h $far $into $out $frame $pace", p.motion(1).safe)
+            assertEquals("$h, $into, $out", h, p.shots[1].heading)
+        }
+    }
+
+    @Test fun aWideTurnOfAPresetIsTamedWhenItGetsAWhip() {
+        val p = preset("reveal")!!.let { it.copy(shots = it.shots.map { s -> s.copy(exit = Whip.UP) }) }.tidy()
+        for (i in p.shots.indices) assertTrue("$i", p.motion(i).safe)
+        assertNull(p.shots.last().exit)
+        // What fits stays as it was.
+        assertEquals(PRESETS, PRESETS.map { it.tidy() })
+    }
+
+    @Test fun theyComeBackAndAFilmKeepsItsOwn() {
+        val file = File(folder.root, "presets.json")
+        val mine = OwnPresets(file)
+        val p = mine.copyOf(preset("cheers")!!)
+        assertTrue(p.own)
+        mine.save(p.copy(title = " ", bpm = 72))
+        assertEquals(listOf("My preset" to 72), OwnPresets(file).state.value.map { it.title to it.bpm })
+        assertEquals(p.shots, OwnPresets(file).state.value.single().shots)
+
+        val films = Films(File(folder.root, "films"))
+        films.add(Film("a", p.id, "", own = p))
+        mine.delete(p.id)
+        assertTrue(OwnPresets(file).state.value.isEmpty())
+        val again = Films(File(folder.root, "films")).find("a")!!
+        assertEquals(p, again.plan)
+        assertEquals(p.seconds, again.plan.seconds)
+    }
+}
