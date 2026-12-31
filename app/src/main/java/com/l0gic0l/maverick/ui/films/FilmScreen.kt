@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.l0gic0l.maverick.data.*
+import kotlin.math.roundToLong
 import com.l0gic0l.maverick.film.*
 import com.l0gic0l.maverick.gimbal.*
 import com.l0gic0l.maverick.ui.*
@@ -35,6 +36,9 @@ import com.l0gic0l.maverick.ui.expressive.*
 import com.l0gic0l.maverick.ui.motion.*
 import com.l0gic0l.maverick.ui.theme.*
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 
 /** One film: its shots, and what came of them. */
 @Composable
@@ -46,9 +50,20 @@ fun FilmScreen(model: AppModel, id: String, onBack: () -> Unit, onShoot: (Film, 
     if (film == null) return
     val p = film.plan
     val part = making[id]
+    val bringing by model.bringing.collectAsStateWithLifecycle()
+    // The shot that a clip is picked for, the one that was touched, and the one whose piece is being chosen.
+    var picking by rememberSaveable { mutableIntStateOf(-1) }
+    var touched by rememberSaveable { mutableIntStateOf(-1) }
+    var cutting by rememberSaveable { mutableIntStateOf(-1) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> val i = picking; if (uri != null && i >= 0) model.bring(film, i, uri) { cutting = i } }
+    fun choose(i: Int) { picking = i; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    if (naming) Naming(film.title, { naming = false }) { t -> naming = false; model.app.films.change(id) { copy(title = t.trim()) } }
+    if (touched in film.takes) ShotSheet(p.shots[touched], film.takes.getValue(touched), { touched = -1 }, { onShoot(film, touched) }, { choose(touched) }, { cutting = touched }) { model.remove(film, touched) }
+    film.takes[cutting]?.takeIf { it.spare > 0 }?.let { t -> val i = cutting; Cutting(model, film, i, t, { cutting = -1 }) { cutting = -1; model.keep(film, i, it) } }
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) AlertDialog({ deleting = false }, { TextButton({ deleting = false; model.delete(film) }) { Text("Delete") } }, dismissButton = { TextButton({ deleting = false }) { Text("Keep") } }, title = { Text("Delete this film?") }, text = { Text("Its shots go too. A copy in the gallery stays.") })
-    PageScaffold(film.shownTitle, onBack, subtitle = if (film.complete) "${p.title}, ${clock(p.seconds)}" else "${film.takes.size} of ${p.shots.size} shots", actions = { IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Delete the film") } }, bottomBar = {
+    PageScaffold(film.shownTitle, onBack, subtitle = if (film.complete) "${p.title}, ${clock(p.seconds)}" else "${film.takes.size} of ${p.shots.size} shots", actions = { if (part == null) IconButton({ naming = true }) { Icon(Icons.Rounded.Edit, "Change the title") }; IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Delete the film") } }, bottomBar = {
         if (part == null && film.done == null) Box(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets).padding(16.dp), contentAlignment = Alignment.Center) {
             val next = film.next
             Button({ if (next != null) onShoot(film, next) else model.make(film) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 60.dp), shapes = ButtonDefaults.shapes()) {
@@ -76,15 +91,66 @@ fun FilmScreen(model: AppModel, id: String, onBack: () -> Unit, onShoot: (Film, 
             Panel {
                 Text("What is heard", style = MaterialTheme.typography.titleMedium)
                 ConnectedChoice(Sound.entries.map { it.label }, film.sound.ordinal, icons = listOf(Icons.Rounded.MusicNote, Icons.Rounded.LibraryMusic, Icons.Rounded.Mic)) { i -> if (part == null) { model.app.films.change(id) { copy(sound = Sound.entries[i]) }; model.change { copy(sound = Sound.entries[i]) } } }
+                AnimatedVisibility(film.sound != Sound.SCENE) { ConnectedChoice(Mood.entries.map { it.label }, film.music.ordinal) { i -> if (part == null) model.app.films.change(id) { copy(mood = Mood.entries[i].takeIf { it != p.mood }) } } }
                 if (film.sound != Sound.MUSIC && film.takes.isNotEmpty()) Text("Shots that were filmed for music alone have no sound.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Panel {
+                Text("Colors", style = MaterialTheme.typography.titleMedium)
+                ConnectedChoice(Look.entries.map { it.label }, film.colors.ordinal, perRow = 3) { i -> if (part == null) model.app.films.change(id) { copy(look = Look.entries[i].takeIf { it != p.look }) } }
+                if (film.done != null) Text("A change here, to the sound or to the title means that the film is made again. A copy in the gallery stays.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }, {
             SectionTitle("Shots")
             Stack(p.shots.withIndex().toList()) { (i, shot), shape ->
-                Surface({ onShoot(film, i) }, Modifier.fillMaxWidth(), enabled = part == null, shape = shape, color = if (i == film.next) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-                    ShotLine(p, i, shot) { if (i in film.takes) Still(model, film, i, Modifier.size(72.dp, 48.dp).clip(corner(12.dp))) else Icon(Icons.Rounded.RadioButtonUnchecked, "Not filmed yet", tint = MaterialTheme.colorScheme.outline) }
+                Surface({ if (i in film.takes) touched = i else onShoot(film, i) }, Modifier.fillMaxWidth(), enabled = part == null, shape = shape, color = if (i == film.next) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+                    ShotLine(p, i, shot) { if (i in film.takes) Still(model, film, i, Modifier.size(72.dp, 48.dp).clip(corner(12.dp))) else if (bringing == film.id to i) CircularWavyProgressIndicator(Modifier.size(32.dp))
+                        else IconButton({ choose(i) }, enabled = part == null && bringing == null) { Icon(Icons.Rounded.VideoLibrary, "Use a clip for ${shot.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 }
             }
         })
     }
+}
+
+/** What can be done with a shot that is there. */
+@Composable
+private fun ShotSheet(shot: Shot, take: Take, onDismiss: () -> Unit, onAgain: () -> Unit, onClip: () -> Unit, onCut: () -> Unit, onRemove: () -> Unit) = ModalBottomSheet(onDismiss) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(2.dp)) {
+        Text(shot.title, Modifier.padding(start = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        val all = listOfNotNull(
+            Triple(Icons.Rounded.Videocam, "Film it again", onAgain),
+            Triple(Icons.Rounded.VideoLibrary, "Use a clip from this phone", onClip),
+            if (take.spare > 0) Triple(Icons.Rounded.ContentCut, "Choose another part of the clip", onCut) else null,
+            Triple(Icons.Rounded.Delete, "Take it out", onRemove),
+        )
+        Stack(all) { (icon, words, act), shape ->
+            Surface({ act(); onDismiss() }, Modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Row(Modifier.padding(18.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Icon(icon, null); Text(words, style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+    }
+}
+
+/** Moves the piece of a clip that is the shot, and plays it. */
+@Composable
+private fun Cutting(model: AppModel, film: Film, i: Int, take: Take, onDismiss: () -> Unit, onTake: (Take) -> Unit) {
+    var at by rememberSaveable(take.file) { mutableFloatStateOf(take.from.toFloat()) }
+    // The player begins anew only once the finger lets go.
+    var shown by remember(take.file) { mutableStateOf(take) }
+    AlertDialog(onDismiss, { TextButton({ onTake(take.startingAt(at.roundToLong())) }) { Text("Use this part") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } }, title = { Text("Which part?") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            val player = rememberPlayer(model.app.films.file(film, take.file), shown.from, shown.to, silent = true)
+            LaunchedEffect(player) { player.setPlaybackSpeed(film.plan.shots[i].pace) }
+            Screening(player, film.format, if (film.format.wide) Modifier.fillMaxWidth() else Modifier.heightIn(max = 320.dp))
+            Slider(at, { at = it }, Modifier.semantics { contentDescription = "Where the shot begins" }, onValueChangeFinished = { shown = take.startingAt(at.roundToLong()) }, valueRange = 0f..take.spare.toFloat())
+            Text("%.1f s of %.1f s, from %.1f s on".format((take.to - take.from) / 1000f, take.whole / 1000f, at / 1000f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    })
+}
+
+@Composable
+private fun Naming(old: String, onDismiss: () -> Unit, onName: (String) -> Unit) {
+    var title by rememberSaveable { mutableStateOf(old) }
+    AlertDialog(onDismiss, { TextButton({ onName(title) }) { Text("Save") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } }, title = { Text("Title on the film") }, text = {
+        OutlinedTextField(title, { title = it.take(40) }, Modifier.fillMaxWidth(), supportingText = { Text("Leave it empty for none") }, singleLine = true, shape = corner(18.dp))
+    })
 }

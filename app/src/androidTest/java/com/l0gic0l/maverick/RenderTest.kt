@@ -32,7 +32,7 @@ class RenderTest {
 
     private fun make(id: String, format: Format, sound: Sound) {
         val p = preset(id)!!
-        val film = Film("t", id, "A Title", format, sound, p.shots.indices.associateWith { i -> Take("clip.mp4", 700, 700 + (p.motion(i).clip * 1000).roundToLong()) })
+        val film = Film("t", id, "A Title", format, sound, p.shots.indices.associateWith { i -> Take("clip.mp4", 700, 700 + (p.motion(i).clip * 1000).roundToLong(), whole = if (i == 0) 20_000 else 0) }, look = Look.WARM, mood = Mood.CALM)
         val to = File(tools.targetContext.cacheDir, "$id.mp4")
         var part = 0f
         runBlocking { app.studio.make(film, { clip }, to) { part = it } }
@@ -51,6 +51,17 @@ class RenderTest {
             val last = (60L..180L step 30).firstNotNullOfOrNull { at(length - it) }
             assertTrue("ends in the dark: $last", last != null && last < 40)
         }
+    }
+
+    @Test fun aClipFromElsewhere() = runBlocking {
+        val to = File(tools.targetContext.cacheDir, "brought.mp4")
+        val whole = look(clip) { it.number(MediaMetadataRetriever.METADATA_KEY_DURATION) }
+        val t = app.studio.bring(android.net.Uri.fromFile(clip), to, 2_000)
+        assertEquals(whole, t.whole); assertEquals(2_000L, t.to - t.from); assertEquals(clip.length(), to.length())
+        val why = try { app.studio.bring(android.net.Uri.fromFile(clip), to, whole + 1_000); "" } catch (e: Trouble) { e.message!! }
+        assertTrue(why, "too short" in why)
+        val none = File(tools.targetContext.cacheDir, "none.mp4").apply { writeText("no video") }
+        assertTrue(try { app.studio.bring(android.net.Uri.fromFile(none), to, 1); false } catch (_: Trouble) { true })
     }
 
     @Test fun aWideFilmWithMusic() = make("out-there", Format.WIDE, Sound.MUSIC)

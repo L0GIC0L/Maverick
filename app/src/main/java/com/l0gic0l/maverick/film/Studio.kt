@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.text.Layout
@@ -63,7 +64,7 @@ class Studio(private val context: Context) {
             val fit = Presentation.createForWidthAndHeight(film.format.width, film.format.height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
             EditedMediaItem.Builder(MediaItem.Builder().setUri(file(take.file).toUri()).setClippingConfiguration(piece).build())
                 .setRemoveAudio(!scene)
-                .setEffects(Effects(emptyList(), listOf<Effect>(fit) + effects(plan.look)))
+                .setEffects(Effects(emptyList(), listOf<Effect>(fit) + effects(film.colors)))
                 .apply { if (shot.pace != 1f) setSpeed(object : SpeedProvider { override fun getSpeed(timeUs: Long) = shot.pace; override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET }) }
                 .build()
         }
@@ -71,11 +72,14 @@ class Studio(private val context: Context) {
         try {
             val sequences = mutableListOf(if (scene) EditedMediaItemSequence.withAudioAndVideoFrom(shots) else EditedMediaItemSequence.withVideoFrom(shots))
             if (film.sound != Sound.SCENE) {
-                withContext(Dispatchers.Default) { Tune.write(Tune.make(plan.mood, plan.bpm, plan.shots.sumOf { it.beats }), music, if (scene) 0.45f else 1f) }
+                withContext(Dispatchers.Default) { Tune.write(Tune.make(film.music, plan.bpm, plan.shots.sumOf { it.beats }), music, if (scene) 0.45f else 1f) }
                 sequences += EditedMediaItemSequence.withAudioFrom(listOf(EditedMediaItem.Builder(MediaItem.fromUri(music.toUri())).setRemoveVideo(true).build()))
             }
             val over = listOfNotNull<Effect>(Curtain((plan.seconds * 1_000_000).toLong()), film.title.trim().takeIf { it.isNotEmpty() }?.let { OverlayEffect(listOf(Title(it, 60_000_000L / plan.bpm))) })
-            export(Composition.Builder(sequences).setEffects(Effects(emptyList(), over)).build(), to, onPart)
+            val all = Composition.Builder(sequences).setEffects(Effects(emptyList(), over))
+            // Many phones film in HDR, and its pictures cannot stand beside others before they are brought down to them.
+            if (Build.VERSION.SDK_INT >= 29 && film.takes.values.any { it.whole > 0 }) all.setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            export(all.build(), to, onPart)
         } finally { music.delete() }
     }
 
@@ -114,6 +118,22 @@ class Studio(private val context: Context) {
                 draft.delete()
             }
         }
+    }
+
+    /** Copies the video [from] somewhere on the phone to [to], for a shot that needs [need] ms. */
+    suspend fun bring(from: Uri, to: File, need: Long): Take = withContext(Dispatchers.IO) {
+        val m = MediaMetadataRetriever()
+        val whole = try {
+            m.setDataSource(context, from)
+            if (m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == null) throw Trouble("There are no moving pictures in this file.")
+            m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+        } catch (e: RuntimeException) { throw Trouble("This phone cannot read that video.", e) } finally { m.release() }
+        if (whole < need) throw Trouble("This clip is too short: it has %.1f s, and the shot needs %.1f s.".format(whole / 1000f, need / 1000f))
+        try {
+            to.parentFile?.mkdirs()
+            (context.contentResolver.openInputStream(from) ?: throw IOException("No stream")).use { i -> to.outputStream().use { i.copyTo(it) } }
+        } catch (e: Exception) { to.delete(); if (e is IOException || e is SecurityException) throw Trouble("The clip could not be copied. Is there room left on the phone?", e); throw e }
+        Take.middle(to.name, whole, need)
     }
 
     /** A picture out of [video] at [ms]. */
