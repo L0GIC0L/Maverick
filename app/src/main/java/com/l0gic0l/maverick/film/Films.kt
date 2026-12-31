@@ -4,6 +4,7 @@ import com.l0gic0l.maverick.data.AppJson
 import com.l0gic0l.maverick.data.Journal
 import com.l0gic0l.maverick.data.replaceText
 import java.io.File
+import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,14 +17,33 @@ enum class Format(val label: String, val width: Int, val height: Int) { WIDE("Wi
 /** What is heard. */
 enum class Sound(val label: String) { MUSIC("Music"), BOTH("Both"), SCENE("Scene") }
 
-/** One recorded shot: the piece of [file] from [from] to [to], in ms. [moved] says whether the gimbal did the turning. */
+/**
+ * One recorded shot: the piece of [file] from [from] to [to], in ms. [moved] says whether the gimbal did the turning. A clip that
+ * was filmed elsewhere has its whole length in [whole], as any piece of it can be the shot.
+ */
 @Serializable
-data class Take(val file: String, val from: Long, val to: Long, val moved: Boolean = false)
+data class Take(val file: String, val from: Long, val to: Long, val moved: Boolean = false, val whole: Long = 0) {
+    /** How far the piece can be moved, in ms. */
+    val spare: Long get() = (whole - (to - from)).coerceAtLeast(0)
+    fun startingAt(ms: Long) = ms.coerceIn(0, spare).let { copy(from = it, to = it + to - from) }
 
-/** A film that somebody makes from a preset. [takes] has the shots so far by their number, and [done] the finished file. */
+    companion object {
+        /** The middle of a clip of [whole] ms, where most of them have what they were filmed for. */
+        fun middle(file: String, whole: Long, need: Long) = Take(file, (whole - need) / 2, (whole - need) / 2 + need, whole = whole)
+    }
+}
+
+/**
+ * A film that somebody makes from a preset. [takes] has the shots so far by their number, and [done] the finished file.
+ * [look] and [mood] are only there where somebody wants others than the preset has.
+ */
 @Serializable
-data class Film(val id: String, val preset: String, val title: String, val format: Format = Format.WIDE, val sound: Sound = Sound.MUSIC, val takes: Map<Int, Take> = emptyMap(), val made: Long = 0, val done: String? = null) {
+data class Film(val id: String, val preset: String, val title: String, val format: Format = Format.WIDE, val sound: Sound = Sound.MUSIC, val takes: Map<Int, Take> = emptyMap(), val made: Long = 0, val done: String? = null, val look: Look? = null, val mood: Mood? = null) {
     val plan: Preset get() = preset(preset) ?: PRESETS[0]
+    val colors: Look get() = look ?: plan.look
+    val music: Mood get() = mood ?: plan.mood
+    /** Milliseconds that shot [i] takes up in its recording. */
+    fun need(i: Int): Long = (plan.motion(i).clip * 1000).roundToLong()
     val complete get() = plan.shots.indices.all { it in takes }
     /** The first shot that is still missing. */
     val next: Int? get() = plan.shots.indices.firstOrNull { it !in takes }
@@ -49,7 +69,7 @@ class Films(private val root: File) {
     /** Changes a film. What was rendered before no longer shows what the film is now, unless [keeps]. */
     fun change(id: String, keeps: Boolean = false, f: Film.() -> Film): Film? {
         val old = find(id) ?: return null
-        val new = old.f().let { if (keeps) it else it.copy(done = null) }
+        val new = old.f().let { if (keeps || it == old) it else it.copy(done = null) }
         if (new == old) return old
         all.update { list -> list.map { if (it.id == id) new else it } }
         save(new)

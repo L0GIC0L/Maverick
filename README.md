@@ -21,6 +21,9 @@ Android 8.0 or later. Get the APK from the [releases](https://github.com/L0GIC0L
 2. **Shoot.** The app says what to film and what to frame. After the countdown the gimbal goes to where the shot has to begin, records, turns, and returns to what you framed. Keep the take or do it again.
 3. **Make the film.** Shots are cut, colored and joined, with a title if you gave one. It goes to Movies/Maverick, or you share it.
 
+A clip that is already on the phone can stand in for any shot, and colors, music and title can still be changed after filming. What
+comes next is in the [roadmap](ROADMAP.md).
+
 Without a gimbal, arrows show which way to turn the phone by hand.
 
 ## How the transitions work

@@ -97,6 +97,29 @@ class ScreensTest {
         rule.waitForIdle()
         rule.onNodeWithText("Make the film").assertExists()
         shot("film-complete")
+        // Other colors and other music than the preset has, and the preset's own again.
+        rule.onNodeWithText("Warm").performScrollTo().performClick()
+        rule.onNodeWithText("Calm").performScrollTo().performClick()
+        rule.waitForIdle()
+        shot("film-colors")
+        model.films.value.single().let { assertEquals(Look.WARM, it.colors); assertEquals(Mood.CALM, it.music) }
+        rule.onNodeWithText("Vivid").performScrollTo().performClick()
+        assertEquals(null, model.films.value.single().look)
+    }
+
+    @Test fun aShotCanBeTakenOut() {
+        film(2)
+        open()
+        rule.onAllNodesWithText("Our Sunday").onFirst().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Use a clip for Up close").assertExists()
+        rule.onNodeWithText("On the way").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Use a clip from this phone").assertExists()
+        shot("film-shot")
+        rule.onNodeWithText("Take it out").performClick()
+        rule.waitForIdle()
+        assertEquals(setOf(0), model.films.value.single().takes.keys)
     }
 
     @Test fun gimbalAndSettings() {

@@ -111,6 +111,22 @@ class FilmsTest {
         assertEquals(0, again.next)
     }
 
+    @Test fun aPieceOfALongerClipStaysInsideIt() {
+        val t = Take.middle("a.mp4", 10_000, 3_000)
+        assertEquals(3_500L to 6_500L, t.from to t.to); assertEquals(7_000L, t.spare)
+        assertEquals(7_000L to 10_000L, t.startingAt(9_000).let { it.from to it.to }); assertEquals(0L, t.startingAt(-5).from)
+        assertEquals("a shot of the camera is cut where the gimbal turned", 0L, Take("b.mp4", 400, 3_400, true).spare)
+    }
+
+    @Test fun choosingWhatIsAlreadyChosenKeepsTheFinishedFilm() {
+        val root = java.nio.file.Files.createTempDirectory("films").toFile()
+        val films = Films(root)
+        films.add(Film("a", PRESETS[0].id, "One", done = "film.mp4"))
+        assertEquals("film.mp4", films.change("a") { copy(sound = Sound.MUSIC) }!!.done)
+        assertEquals(null, films.change("a") { copy(look = Look.MONO) }!!.done)
+        root.deleteRecursively()
+    }
+
     @Test fun aNewTakeReplacesTheOldFileAndTheFinishedFilm() {
         val films = Films(folder.root)
         films.add(Film("a", "reveal", ""))

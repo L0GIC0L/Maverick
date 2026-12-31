@@ -2,6 +2,7 @@ package com.l0gic0l.maverick.ui
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.FileProvider
@@ -69,6 +70,25 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun keep(film: Film, i: Int, take: Take) { app.films.change(film.id) { copy(takes = takes + (i to take)) } }
     fun throwAway(film: Film, take: Take) { app.films.file(film, take.file).delete() }
+
+    private val copying = MutableStateFlow<Pair<String, Int>?>(null)
+    /** The film and the shot that a clip is being copied for. */
+    val bringing: StateFlow<Pair<String, Int>?> = copying.asStateFlow()
+
+    /** Takes a clip from elsewhere on the phone for shot [i]. */
+    fun bring(film: Film, i: Int, uri: Uri, onDone: () -> Unit = {}) {
+        if (copying.value != null) return
+        copying.value = film.id to i
+        app.scope.launch {
+            try {
+                keep(film, i, app.studio.bring(uri, app.films.file(film, "clip-$i-${System.currentTimeMillis()}.mp4"), film.need(i)))
+                // The film may have been deleted while its clip was copied.
+                if (app.films.find(film.id) != null) onDone() else app.films.delete(film.id)
+            }
+            catch (e: Trouble) { tell(e.message.orEmpty()) } finally { copying.value = null }
+        }
+    }
+    fun remove(film: Film, i: Int) { app.films.change(film.id) { copy(takes = takes - i) } }
 
     // Making
 

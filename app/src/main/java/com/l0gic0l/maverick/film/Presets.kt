@@ -4,7 +4,7 @@ package com.l0gic0l.maverick.film
 enum class Look(val label: String) { NATURAL("Natural"), WARM("Warm"), COOL("Cool"), VIVID("Vivid"), FADED("Faded"), MONO("Black and white") }
 
 /** What the music feels like. */
-enum class Mood { BRIGHT, DRIVING, CALM, WIDE }
+enum class Mood(val label: String) { BRIGHT("Bright"), DRIVING("Driving"), CALM("Calm"), WIDE("Wide") }
 
 /**
  * One shot of a preset: [hint] tells what to film, and it stays on the screen for [beats] of the music.
