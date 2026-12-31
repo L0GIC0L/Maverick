@@ -17,7 +17,7 @@ Android 8.0 or later. Get the APK from the [releases](https://github.com/L0GIC0L
 
 ## A film
 
-1. **Preset.** Eight of them, with 4 to 8 shots and 15 to 25 seconds long. Each card plays the moves of its preset.
+1. **Preset.** Twelve of them, with 4 to 8 shots and 15 to 25 seconds long. Each card plays the moves of its preset.
 2. **Shoot.** The app says what to film and what to frame. After the countdown the gimbal goes to where the shot has to begin, records, turns, and returns to what you framed. Keep the take or do it again.
 3. **Make the film.** Shots are cut, colored and joined, with a title if you gave one. It goes to Movies/Maverick, or you share it.
 

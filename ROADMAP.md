@@ -22,11 +22,14 @@ the log in Settings can be shared. What comes out of that goes before everything
 - [x] Colors and music for each film
 - [x] The title at any time
 
+## 0.3: more to film
+
+- [x] Presets for a party, a concert, sport and pets
+
 ## Next
 
 - [ ] **The buttons on the handle** start and stop a shot.
 - [ ] **Keep it in the middle.** The gimbal follows a face or a thing that was touched, for "Around them" and for shots held still.
-- [ ] **More presets**, for sport, pets, a concert and a party.
 - [ ] **Own presets.** Change the shots of a preset, or put one together from moves.
 
 ## Later
